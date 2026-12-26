@@ -381,6 +381,50 @@ class SifliPushDriver(private val queue: GattQueue, scope: CoroutineScope) {
             transfer(SifliMessages.TYPE_CUSTOM, AlbumPhotos.files(id, photo.photo, photo.preview), onProgress)
         }
 
+    /**
+     * Deletes a dynamic QuickJS watchface (`JW_*`) and its matching `AOD_*` companion.
+     *
+     * KW333_MI firmware rejects `0x11` action `0x01` unconditionally, but the SiFli file-push
+     * `FILE_START` handler deletes any existing `/dyn/dynamic_app/qjs_wf/<name>` folder, list entry,
+     * and `AOD_` companion before writing new data; aborting immediately with `TERMINATE` then
+     * removes the empty partial folder without installing a broken face.
+     */
+    suspend fun deleteWatchface(name: String) = pushMutex.withLock {
+        require(isDeletableWatchfaceName(name)) {
+            "Only custom JW_* watchfaces can be deleted remotely (got \"$name\")"
+        }
+        queue.enableNotifications(SERVICE_UUID, DATA_UUID)
+        drainInbox()
+        val targetPath = "/dyn/dynamic_app/qjs_wf/$name/${name}_main.js"
+        try {
+            queue.setHighPriority(true)
+            Log.i(TAG, "Deleting watchface via push-abort: $name")
+            val start = request(
+                SifliMessages.entireStart(DELETE_PROBE_BYTES, SifliMessages.TYPE_JAVA_SCRIPT),
+                SFWatchfaceCommandType.ENTIRE_START_RSP,
+                COMMAND_TIMEOUT_MS,
+            )
+            if (start.maxDataLength == 0) throw SifliPushException("Watch is not ready to delete watchfaces")
+            if (start.version > 0) {
+                if (start.blockLength == 0) throw SifliPushException("Watch reported an invalid block size")
+                val blocks = (DELETE_PROBE_BYTES + start.blockLength - 1L) / start.blockLength
+                request(SifliMessages.fileSpace(blocks), SFWatchfaceCommandType.SPACE_RSP, COMMAND_TIMEOUT_MS)
+            }
+            request(
+                SifliMessages.fileStart(targetPath, DELETE_PROBE_BYTES),
+                SFWatchfaceCommandType.FILE_START_RSP,
+                FILE_TIMEOUT_MS,
+            )
+            Log.i(TAG, "FILE_START accepted for $name; sending TERMINATE to complete removal")
+        } finally {
+            withContext(NonCancellable) {
+                terminate()
+                delay(DELETE_SETTLE_MS)
+                queue.setHighPriority(false)
+            }
+        }
+    }
+
     private suspend fun transfer(type: Int, files: List<PushFile>, onProgress: (TransferProgress) -> Unit) {
         queue.enableNotifications(SERVICE_UUID, DATA_UUID)
         drainInbox()
@@ -523,6 +567,14 @@ class SifliPushDriver(private val queue: GattQueue, scope: CoroutineScope) {
         private const val FILE_TIMEOUT_MS = 120_000L
         private const val DATA_TIMEOUT_MS = 60_000L
         private const val RECOVERY_DELAY_MS = 1_000L
+        private const val DELETE_PROBE_BYTES = 8L
+        private const val DELETE_SETTLE_MS = 600L
+
+        /** Only `JW_<suffix>` dynamic QuickJS watchfaces are safe to delete via push-abort. */
+        fun isDeletableWatchfaceName(name: String): Boolean =
+            name.startsWith("JW_") &&
+                name.length > 3 &&
+                name.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-' }
 
         /** Largest files first and GIFs last, as the vendor app does. */
         fun uploadOrder(files: List<PushFile>): List<PushFile> = files.sortedWith(

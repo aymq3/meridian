@@ -662,6 +662,7 @@ Channel: 8001 write / 8002 notify. Source: `sdk/interfaces/ops/SwitchWatchface.j
 Response: 8-byte ACK, `6F ?? ?? 02 00 42 <status> 8F`.
 
 - No method in BluetoothSDK.java creates this class. BluetoothSDK.switchWatchfaceBy(int) sends SetFaceScreen (command 05) with the backgroundStyle field instead.
+- **WARNING (KW333_MI firmware)**: Command `0x42` is `EcardCmdCB` on KW333_MI — `0x42/02` erases all e-cards and `0x42/01` deletes a matching e-card. Do not send `0x42` for watchface switching or deletion.
 - Switching by name is SetWatchfaceName: 6F 11 71 | N u16 | 00 | 00 len name | 8F.
 
 #### DeleteWatchfaceByName
@@ -681,6 +682,8 @@ Channel: 8001 write / 8002 notify. Source: `sdk/interfaces/ops/DeleteWatchfaceBy
 | 8.. | nameLen | UTF-8 | name | no terminator is added |
 
 Response: 8-byte ACK, `6F ?? ?? 02 00 11 <status> 8F`.
+
+> **Hardware note (KW333_MI):** Action `01` is unconditionally rejected with `status 01` before reading the name. To delete a dynamic `JW_*` watchface (and its `AOD_*` companion) remotely, start a SiFli type-5 push (`ENTIRE_START` -> `SPACE_REQ` -> `FILE_START` for `/dyn/dynamic_app/qjs_wf/<name>/<name>_main.js`) and immediately send `TERMINATE` (never `FILE_END`/`ENTIRE_END`).
 
 Example, 'JW_A':
 

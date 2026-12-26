@@ -164,14 +164,23 @@ class Kw333Driver(private val queue: GattQueue, scope: CoroutineScope) {
     suspend fun getFeatureMask(): Long =
         Kw333Protocol.parseFeatureSwitches(get(Kw333Protocol.getFeatureSwitches())) ?: throw unreadable("feature switches")
 
-    /** Changes only the given switches and returns the mask the watch reports afterwards. */
+    /**
+     * Changes only the given switches via single-switch commands (`SetFeatureSwitch`), then returns
+     * the runtime mask the watch reports afterwards. Using single-switch writes avoids clobbering
+     * saved settings whose runtime bit is temporarily forced off (e.g. Raise to Wake during DND).
+     */
     suspend fun updateFeatureSwitches(changes: Map<FeatureSwitch, Boolean>): Long = featureMutex.withLock {
-        val current = getFeatureMask()
-        val updated = Kw333Protocol.applySwitches(current, changes)
-        if (updated == current) return@withLock current
-        set(Kw333Protocol.setFeatureSwitches(updated))
+        for ((switch, enabled) in changes) {
+            set(Kw333Protocol.setFeatureSwitch(switch, enabled))
+        }
         getFeatureMask()
     }
+
+    suspend fun getDoNotDisturb(): WatchDndState =
+        read("Do Not Disturb", Kw333Protocol.getDoNotDisturb(), Kw333Protocol::parseDoNotDisturb)
+
+    suspend fun getCommonSwitches(): WatchCommonSwitches =
+        read("common switches", Kw333Protocol.getCommonSwitches(), Kw333Protocol::parseCommonSwitches)
 
     /** The [SocialType] codes the watch currently shows. */
     suspend fun getSocialAppSwitches(): Set<Int> =

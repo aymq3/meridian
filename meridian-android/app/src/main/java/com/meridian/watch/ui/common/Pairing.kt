@@ -321,7 +321,7 @@ fun PairWatchSheet(
                 onValueChange = { manualAddress = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Bluetooth address") },
-                placeholder = { Text(KNOWN_WATCH_ADDRESS) },
+                placeholder = { Text("AA:BB:CC:DD:EE:FF") },
                 singleLine = true,
                 isError = manualAddress.isNotBlank() && !isValid,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),

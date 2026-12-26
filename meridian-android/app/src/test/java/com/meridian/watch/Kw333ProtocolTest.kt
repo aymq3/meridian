@@ -13,6 +13,7 @@ import com.meridian.watch.ble.Kw333Protocol
 import com.meridian.watch.ble.MediaAction
 import com.meridian.watch.ble.MusicPlayback
 import com.meridian.watch.ble.ReminderSchedule
+import com.meridian.watch.ble.SifliPushDriver
 import com.meridian.watch.ble.SleepAssembler
 import com.meridian.watch.ble.SleepPoint
 import com.meridian.watch.ble.SocialType
@@ -224,6 +225,29 @@ class Kw333ProtocolTest {
         )
         assertEquals(0xC0040010L, changed)
         assertFrame("6F 90 71 05 00 00 10 00 04 C0 8F", Kw333Protocol.setFeatureSwitches(changed))
+        assertFrame("6F 90 71 03 00 01 0E 01 8F", Kw333Protocol.setFeatureSwitch(FeatureSwitch.RAISE_TO_WAKE, true))
+        assertFrame("6F 90 71 03 00 01 0E 00 8F", Kw333Protocol.setFeatureSwitch(FeatureSwitch.RAISE_TO_WAKE, false))
+    }
+
+    @Test
+    fun `dnd and common switches parse blockers for raise to wake`() {
+        assertFrame("6F 15 70 01 00 00 8F", Kw333Protocol.getDoNotDisturb())
+        val allDayDnd = Kw333Protocol.parseDoNotDisturb(hex("00 16 00 07 00 01"))!!
+        assertTrue(allDayDnd.allDay)
+        assertTrue(allDayDnd.isActiveAt(java.time.LocalTime.of(12, 0)))
+
+        val overnightDnd = Kw333Protocol.parseDoNotDisturb(hex("01 16 00 07 00 00"))!!
+        assertTrue(overnightDnd.isActiveAt(java.time.LocalTime.of(23, 30)))
+        assertTrue(overnightDnd.isActiveAt(java.time.LocalTime.of(6, 59)))
+        assertFalse(overnightDnd.isActiveAt(java.time.LocalTime.of(12, 0)))
+
+        assertFrame("6F 91 70 01 00 00 8F", Kw333Protocol.getCommonSwitches())
+        val theatre = Kw333Protocol.parseCommonSwitches(hex("20 00 00 00"))!!
+        assertTrue(theatre.theatreMode)
+        assertFalse(theatre.energySaving)
+        val powerSave = Kw333Protocol.parseCommonSwitches(hex("40 00 00 00"))!!
+        assertFalse(powerSave.theatreMode)
+        assertTrue(powerSave.energySaving)
     }
 
     /** Expected frames follow SetSocialAppSwitches.java and GetSocialAppSwitches.java. */
@@ -724,7 +748,10 @@ class Kw333ProtocolTest {
         )
         assertFrame("6F 11 71 07 00 01 00 04 4A 57 5F 41 8F", Kw333Protocol.deleteWatchfaceByName("JW_A"))
         assertFrame("6F 11 71 07 00 00 00 04 4A 57 5F 41 8F", Kw333Protocol.switchWatchface("JW_A"))
-        assertFrame("6F 42 71 05 00 01 04 03 02 01 8F", Kw333Protocol.switchWatchfaceById(0x01020304))
+        assertTrue(SifliPushDriver.isDeletableWatchfaceName("JW_RMSkel"))
+        assertFalse(SifliPushDriver.isDeletableWatchfaceName("JW_"))
+        assertFalse(SifliPushDriver.isDeletableWatchfaceName("Clock_01"))
+        assertFalse(SifliPushDriver.isDeletableWatchfaceName("JW_../bad"))
     }
 
     @Test

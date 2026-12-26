@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -272,6 +273,32 @@ data class WatchUserInfo(
 
 data class HeartRateAlarm(val enabled: Boolean, val maxBpm: Int, val minBpm: Int)
 
+/** Do Not Disturb configuration reported by `GET 15 00`. */
+data class WatchDndState(
+    val scheduled: Boolean,
+    val startHour: Int,
+    val startMinute: Int,
+    val endHour: Int,
+    val endMinute: Int,
+    val allDay: Boolean,
+) {
+    /** Whether DND is active at [now] (all-day or inside the scheduled window). */
+    fun isActiveAt(now: LocalTime = LocalTime.now()): Boolean {
+        if (allDay) return true
+        if (!scheduled) return false
+        val start = startHour * 60 + startMinute
+        val end = endHour * 60 + endMinute
+        val current = now.hour * 60 + now.minute
+        return if (start <= end) current in start until end else current >= start || current < end
+    }
+}
+
+/** Common switch bitmask reported by `GET 91 00` (`CommonSwCmdCB`). */
+data class WatchCommonSwitches(val rawMask: Long) {
+    val theatreMode: Boolean get() = (rawMask shr 5) and 1L == 1L
+    val energySaving: Boolean get() = (rawMask shr 6) and 1L == 1L
+}
+
 /**
  * Joins notifications into frames. A frame may span several notifications and one notification may
  * hold several frames. Bytes that cannot start a valid frame are skipped.
@@ -379,6 +406,7 @@ object Kw333Protocol {
     private const val CMD_RESET = 0x0D
     private const val CMD_TIME_FORMAT_AND_SOS = 0x0F
     private const val CMD_WATCHFACE_NAME = 0x11
+    private const val CMD_DND = 0x15
     private const val CMD_CONTROL = 0x1A
     private const val CMD_WEATHER_UNIT = 0x22
     private const val CMD_DISPLAY_DURATION = 0x25
@@ -399,6 +427,7 @@ object Kw333Protocol {
     private const val CMD_WORKOUT_CONTROL = 0x6E
     private const val MONITOR_VIBRATION = 0x14
     private const val CMD_FEATURE_SWITCHES = 0x90
+    private const val CMD_COMMON_SWITCHES = 0x91
     private const val CMD_ALARMS = 0x9C
     private const val CMD_DRINK_WATER = 0x9D
     private const val CMD_SOCIAL_APPS = 0x9E
@@ -631,6 +660,33 @@ object Kw333Protocol {
         u8(0x00)
         u32(mask)
     })
+
+    /**
+     * Changes a single switch without rewriting other bits (`SetFeatureSwitch`). Preferred over
+     * [setFeatureSwitches] because temporary overrides (e.g. DND pausing Raise to Wake) make the
+     * read-back mask differ from the watch's saved settings.
+     */
+    fun setFeatureSwitch(switch: FeatureSwitch, enabled: Boolean): ByteArray =
+        set(CMD_FEATURE_SWITCHES, 0x01, switch.bit, if (enabled) 1 else 0)
+
+    fun getDoNotDisturb(): ByteArray = get(CMD_DND, 0x00)
+
+    fun parseDoNotDisturb(payload: ByteArray): WatchDndState? {
+        if (payload.size < 6) return null
+        return WatchDndState(
+            scheduled = payload.u8(0) != 0,
+            startHour = payload.u8(1),
+            startMinute = payload.u8(2),
+            endHour = payload.u8(3),
+            endMinute = payload.u8(4),
+            allDay = payload.u8(5) != 0,
+        )
+    }
+
+    fun getCommonSwitches(): ByteArray = get(CMD_COMMON_SWITCHES, 0x00)
+
+    fun parseCommonSwitches(payload: ByteArray): WatchCommonSwitches? =
+        if (payload.isEmpty()) null else WatchCommonSwitches(payload.copyOf(minOf(payload.size, 4)).uintLe())
 
     fun switchesFromMask(mask: Long): Map<FeatureSwitch, Boolean> =
         FeatureSwitch.entries.associateWith { mask shr it.bit and 1L == 1L }
@@ -1168,9 +1224,6 @@ object Kw333Protocol {
 
     /** Switches by name (SetWatchfaceName). The app only learns names, never numeric IDs. */
     fun switchWatchface(name: String): ByteArray = watchfaceNameCommand(0x00, name)
-
-    /** The ID-based variant. The vendor app contains it but never sends it. */
-    fun switchWatchfaceById(id: Long): ByteArray = encode(0x42, TYPE_SET, bytes { u8(0x01); u32(id) })
 
     fun deleteWatchfaceByName(name: String): ByteArray = watchfaceNameCommand(0x01, name)
 

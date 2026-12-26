@@ -113,6 +113,21 @@ object MeridianBleController {
             val switches = onFeatureMask(driver.updateFeatureSwitches(changes))
             val refused = changes.filter { (switch, enabled) -> switches[switch] != enabled }.keys
             if (refused.isNotEmpty()) {
+                if (refused == setOf(FeatureSwitch.RAISE_TO_WAKE) && changes[FeatureSwitch.RAISE_TO_WAKE] == true) {
+                    val blockers = buildList {
+                        val dnd = readBack { driver.getDoNotDisturb() }
+                        if (dnd != null && dnd.isActiveAt()) add("Do Not Disturb")
+                        val common = readBack { driver.getCommonSwitches() }
+                        if (common?.theatreMode == true) add("Theatre Mode")
+                        if (common?.energySaving == true) add("Energy Saving")
+                    }
+                    val reason = if (blockers.isNotEmpty()) {
+                        "Raise to wake is saved, but paused by ${blockers.joinToString(" & ")} on the watch"
+                    } else {
+                        "Raise to wake is saved, but paused by an active mode on the watch (check Do Not Disturb, Theatre Mode, or Pomodoro)"
+                    }
+                    throw WatchProtocolException(reason)
+                }
                 throw WatchProtocolException("Watch did not change: ${refused.joinToString { it.label }}")
             }
             switches
@@ -386,8 +401,16 @@ object MeridianBleController {
     suspend fun switchWatchface(name: String): Result<Unit> = command { driver.switchWatchface(name) }
 
     suspend fun deleteWatchface(name: String): Result<Unit> = command {
-        driver.deleteWatchface(name)
-        refreshWatchfaces()
+        if (SifliPushDriver.isDeletableWatchfaceName(name)) {
+            pushDriver.deleteWatchface(name)
+            val remaining = refreshWatchfaces()
+            if (name in remaining) {
+                throw WatchProtocolException("Watch still lists \"$name\" after delete")
+            }
+        } else {
+            driver.deleteWatchface(name)
+            refreshWatchfaces()
+        }
     }
 
     /**
