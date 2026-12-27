@@ -27,7 +27,7 @@
 1. **Keep Watchface IDs `<= 12` Characters (`15` max)**:
    - The watch firmware stores watchface names in a 16-byte C buffer (`15` chars + NUL).
    - A 16-char ID (e.g., `JW_TankClassique`) truncates to 15 chars, causing a **black screen** on load and an orphaned entry in the picker.
-   - **Rule**: Always name watchfaces `JW_<Short>` (7–12 chars total, ASCII alphanumeric + `_` only, e.g., `JW_Tank`, `JW_Monaco`, `JW_Nautilus`, `JW_Speedy`, `JW_RMSkel`) and matching AODs `AOD_<Short>` (exact same suffix).
+   - **Rule**: Always name watchfaces `JW_<Short>` (7–12 chars total, ASCII alphanumeric + `_` only, e.g., `JW_Tank`, `JW_Monaco`, `JW_Nautilus`, `JW_Speedy`) and matching AODs `AOD_<Short>` (exact same suffix).
 2. **Use Native SiFli EZIP (`cf=1` / `cf=2`) for Static Images — NEVER `cf=4`**:
    - Uncompressed `cf=4` (`LV_IMG_CF_TRUE_COLOR`) backgrounds render as a **black screen** on this watch's LVGL build.
    - **Exact required formats per asset**:
@@ -301,12 +301,16 @@ To make faces look like real luxury mechanical watches on the `410 × 502` AMOLE
 2. **4× Supersampled Procedural Rendering**:
    - Render all geometry, gradients, bevels, shadows, and textures at `1640 × 2008` using Python (`numpy` + `Pillow`), then downsample with `Image.Resampling.LANCZOS` to `410 × 502`.
 3. **Depth & Materiality**:
-   - Combine a subtle radial vignette + surface texture (sunray, guilloché waves, horizontal embossed ribs, forged carbon layers, or recessed skeleton bridges) with directional top-left specular bevels and soft drop shadows under applied indices and hands.
+   - Combine a subtle radial vignette + surface texture (sunray brushing, guilloché waves, horizontal embossed ribs, or recessed chronograph sub-dials) with directional top-left specular bevels and soft drop shadows under applied indices and hands.
    - Give hands a subtle 3D facet (lighter left facet, darker right facet, crisp lume infill, and a machined center pinion cap that covers the shaft stack).
 4. **Clean, Unbranded Dials**:
    - Avoid brand logos or app branding on the dial unless explicitly requested. Minimal horological subtitles (`SWEEP SECONDS`, `CHRONOGRAPH`, `PROFESSIONAL`) are optional.
 5. **Lume-in-the-Dark AOD Design**:
    - Start from pure `#000000` (palette PNG), echo the active face's signature hour markers and hand silhouette at dimmed lume brightness (~60–80%), and verify `>= 92%` of pixels are pure `#000000` at 10:10.
+
+### Reference Design Archetypes (`JW_Tank` & `JW_Monaco`)
+- **Rectangular Dress (`JW_Tank`)**: Warm silver-ivory guilloché center with a double-lined rectangular *chemin-de-fer* minute track whose 60 ticks are **ray-aligned** from `(205, 251)`, bold radial Roman numerals hugging the outer border, a framed 6 o'clock date aperture (`d_30..39`), thermally blued-steel faceted sword hands, and a minimal AOD showing dimmed Roman cardinal markers + blued-lume hands on pure `#000000`.
+- **Square Chronograph (`JW_Monaco`)**: Deep metallic cobalt-blue sunray dial with a stepped inner square chapter ring, twin recessed silver-white square sub-dials at 9 and 3 o'clock (fine radial ticks + metallic frames), horizontal brushed-steel baton indices with lume dots, a framed 6 o'clock date window, faceted steel baton hands with a crimson-accented sweep second hand, and a lume-in-the-dark AOD echoing the square chapter markers and baton hands on pure `#000000`.
 
 ---
 
