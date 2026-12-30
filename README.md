@@ -4,7 +4,7 @@
 
 Meridian completely replaces the proprietary vendor companion app (`com.huawo.hawofit`) with a clean Material 3 Android app — **no accounts, no cloud sync, no telemetry, no Tencent Bugly, no ads**.
 
-> **[Download the latest APK & standalone watchface `.zip` packs from Releases →](https://github.com/aymq3/meridian/releases)**
+> **[Download the latest APK & standalone watchface `.zip` packs from Releases →](https://github.com/aymaanc/meridian/releases)**
 
 ---
 
